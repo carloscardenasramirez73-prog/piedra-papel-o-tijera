@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Detector de Gestos con TensorFlow.js</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f4f3ee;
+      --surface: #ffffff;
+      --ink: #141414;
+      --border: 2.5px solid #141414;
+      --shadow: 5px 5px 0px #141414;
+      --shadow-sm: 3px 3px 0px #141414;
+      --c-piedra: #ff6b6b;
+      --c-papel: #ffd166;
+      --c-tijera: #3b9eff;
+      --c-default: #4ecdc4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg);
+      background-image: radial-gradient(#d5d3ca 1px, transparent 1px);
+      background-size: 18px 18px;
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 960px;
+      background: var(--surface);
+      border: var(--border);
+      border-radius: 20px;
+      box-shadow: 8px 8px 0px var(--ink);
+      padding: 28px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .title {
+      font-size: clamp(1.6rem, 3vw, 2.2rem);
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+    }
+
+    .title span {
+      display: inline-block;
+      background: var(--ink);
+      color: #ffffff;
+      padding: 2px 10px;
+      border-radius: 8px;
+      margin-top: 4px;
+    }
+
+    .gesture-badges {
+      display: flex;
+      gap: 8px;
+    }
+
+    .badge-icon {
+      width: 42px;
+      height: 42px;
+      border: var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      transition: transform 0.15s ease;
+    }
+
+    .badge-icon:nth-child(1) { background: var(--c-piedra); }
+    .badge-icon:nth-child(2) { background: var(--c-papel); }
+    .badge-icon:nth-child(3) { background: var(--c-tijera); }
+
+    /* Main Grid */
+    .dashboard {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 780px) {
+      .dashboard {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Left Panel - Camera */
+    .camera-card {
+      background: #fafafa;
+      border: var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .camera-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      background: #fff;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .dot.live {
+      background: #22c55e;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+      animation: pulse 1.5s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .webcam-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-height: 360px;
+      background: #e5e7eb;
+      border: var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .webcam-frame canvas {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover;
+      display: block;
+    }
+
+    .placeholder-text {
+      text-align: center;
+      padding: 20px;
+      color: #4b5563;
+      font-size: 0.95rem;
+      font-weight: 500;
+    }
+
+    .btn-toggle {
+      width: 100%;
+      padding: 13px 18px;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 700;
+      background: #ffffff;
+      color: var(--ink);
+      border: var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow-sm);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.1s ease, box-shadow 0.1s ease, background 0.2s ease;
+    }
+
+    .btn-toggle:hover {
+      background: #f0fdf4;
+    }
+
+    .btn-toggle:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0px var(--ink);
+    }
+
+    .btn-toggle.active {
+      background: #dcfce7;
+    }
+
+    /* Right Panel - Results */
+    .results-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    /* Winner Card */
+    .winner-card {
+      border: var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      background: #e5e7eb;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      transition: background-color 0.25s ease;
+    }
+
+    .winner-emoji {
+      width: 58px;
+      height: 58px;
+      background: #ffffff;
+      border: var(--border);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.8rem;
+      flex-shrink: 0;
+    }
+
+    .winner-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .winner-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      opacity: 0.8;
+    }
+
+    .winner-name {
+      font-size: 1.85rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .winner-conf {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    /* 3 Vertical Columns */
+    .bars-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      min-height: 260px;
+    }
+
+    .bar-card {
+      position: relative;
+      border: var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow-sm);
+      background: #ffffff;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 12px;
+      transition: transform 0.2s ease;
+    }
+
+    .bar-card.is-winner {
+      transform: translateY(-4px);
+      box-shadow: 4px 7px 0px var(--ink);
+    }
+
+    .bar-fill {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      height: 0%;
+      z-index: 0;
+      transition: height 0.18s ease-out;
+    }
+
+    .bar-top,
+    .bar-bottom {
+      position: relative;
+      z-index: 1;
+    }
+
+    .bar-emoji {
+      width: 32px;
+      height: 32px;
+      background: rgba(255, 255, 255, 0.9);
+      border: 2px solid var(--ink);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+    }
+
+    .bar-bottom {
+      background: rgba(255, 255, 255, 0.88);
+      border: 1.5px solid var(--ink);
+      border-radius: 8px;
+      padding: 6px 8px;
+    }
+
+    .bar-class {
+      font-size: 0.9rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .bar-percent {
+      font-size: 0.85rem;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    /* Footer */
+    .footer-meta {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 2px dashed #d1d5db;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #4b5563;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <main class="app-container">
+    <!-- Encabezado -->
+    <header class="header">
+      <h1 class="title">
+        Detector de Gestos<br />
+        con <span>TensorFlow.js</span>
+      </h1>
+      <div class="gesture-badges" aria-hidden="true">
+        <div class="badge-icon" title="Piedra">✊</div>
+        <div class="badge-icon" title="Papel">✋</div>
+        <div class="badge-icon" title="Tijera">✌️</div>
+      </div>
+    </header>
+
+    <!-- Cuerpo Principal -->
+    <section class="dashboard">
+      <!-- Izquierda: Cámara -->
+      <div class="camera-card">
+        <div class="camera-topbar">
+          <span class="status-pill">
+            <span class="dot" id="status-dot"></span>
+            <span id="status-text">En espera</span>
+          </span>
+          <span id="fps-counter">0 FPS</span>
+        </div>
+
+        <div class="webcam-frame" id="webcam-container">
+          <p class="placeholder-text" id="placeholder">
+            Haz clic en <strong>"Iniciar cámara"</strong> para cargar el modelo y detectar gestos.
+          </p>
+        </div>
+
+        <button type="button" class="btn-toggle" id="toggle-btn" onclick="toggleCamera()">
+          <span id="btn-icon">▶</span>
+          <span id="btn-text">Iniciar cámara</span>
+        </button>
+      </div>
+
+      <!-- Derecha: Tarjeta Ganadora + 3 Columnas -->
+      <div class="results-panel">
+        <div class="winner-card" id="winner-card">
+          <div class="winner-emoji" id="winner-emoji">🤖</div>
+          <div class="winner-info">
+            <span class="winner-label">Gesto detectado</span>
+            <div class="winner-name" id="winner-name">Esperando...</div>
+            <span class="winner-conf" id="winner-conf">Confianza: 0.0%</span>
+          </div>
+        </div>
+
+        <div class="bars-grid" id="bars-grid">
+          <!-- Se generan dinámicamente según las clases de metadata.json -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Pie de tarjeta -->
+    <footer class="footer-meta">
+      <span id="model-info">Modelo: ./tm-my-image-model/</span>
+      <span id="latency-info">Listo para inferencia</span>
+    </footer>
+  </main>
+
+  <!-- TensorFlow.js & Teachable Machine -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <script>
+    const URL = "./tm-my-image-model/";
+
+    let model = null;
+    let webcam = null;
+    let maxPredictions = 0;
+    let isRunning = false;
+    let animationId = null;
+    let lastFrameTime = performance.now();
+
+    // Colores e íconos automáticos por nombre de clase
+    const STYLE_MAP = {
+      piedra: { color: "#ff6b6b", emoji: "✊" },
+      rock:   { color: "#ff6b6b", emoji: "✊" },
+      papel:  { color: "#ffd166", emoji: "✋" },
+      paper:  { color: "#ffd166", emoji: "✋" },
+      tijera: { color: "#3b9eff", emoji: "✌️" },
+      tijeras:{ color: "#3b9eff", emoji: "✌️" },
+      scissors:{ color: "#3b9eff", emoji: "✌️" }
+    };
+
+    const FALLBACK_STYLES = [
+      { color: "#ff6b6b", emoji: "✊" },
+      { color: "#ffd166", emoji: "✋" },
+      { color: "#3b9eff", emoji: "✌️" },
+      { color: "#4ecdc4", emoji: "🖐️" }
+    ];
+
+    function getClassStyle(className, index) {
+      const key = className.trim().toLowerCase();
+      for (const word in STYLE_MAP) {
+        if (key.includes(word)) return STYLE_MAP[word];
+      }
+      return FALLBACK_STYLES[index % FALLBACK_STYLES.length];
+    }
+
+    async function toggleCamera() {
+      const btn = document.getElementById("toggle-btn");
+      const btnText = document.getElementById("btn-text");
+      const btnIcon = document.getElementById("btn-icon");
+
+      if (isRunning) {
+        isRunning = false;
+        if (animationId) cancelAnimationFrame(animationId);
+        if (webcam) await webcam.stop();
+
+        btn.classList.remove("active");
+        btnIcon.textContent = "▶";
+        btnText.textContent = "Reanudar cámara";
+        document.getElementById("status-dot").classList.remove("live");
+        document.getElementById("status-text").textContent = "Cámara pausada";
+        document.getElementById("fps-counter").textContent = "0 FPS";
+        return;
+      }
+
+      try {
+        btn.disabled = true;
+        btnText.textContent = "Cargando modelo...";
+
+        if (!model) {
+          const modelURL = URL + "model.json";
+          const metadataURL = URL + "metadata.json";
+          model = await tmImage.load(modelURL, metadataURL);
+          maxPredictions = model.getTotalClasses();
+          buildBarsUI(model.getClassLabels());
+        }
+
+        const flip = true;
+        webcam = new tmImage.Webcam(360, 360, flip);
+        await webcam.setup();
+        await webcam.play();
+
+        const container = document.getElementById("webcam-container");
+        container.innerHTML = "";
+        container.appendChild(webcam.canvas);
+
+        isRunning = true;
+        btn.disabled = false;
+        btn.classList.add("active");
+        btnIcon.textContent = "●";
+        btnText.textContent = "Cámara activa (Pausar)";
+        document.getElementById("status-dot").classList.add("live");
+        document.getElementById("status-text").textContent = "En vivo";
+
+        lastFrameTime = performance.now();
+        loop();
+      } catch (error) {
+        console.error(error);
+        btn.disabled = false;
+        btnText.textContent = "Error al iniciar";
+        alert("No se pudo cargar el modelo o la cámara. Verifica que uses Live Server y permisos de cámara.");
+      }
+    }
+
+    function buildBarsUI(labels) {
+      const grid = document.getElementById("bars-grid");
+      grid.innerHTML = "";
+      grid.style.gridTemplateColumns = `repeat(${Math.min(labels.length, 4)}, 1fr)`;
+
+      labels.forEach((label, i) => {
+        const style = getClassStyle(label, i);
+        const card = document.createElement("div");
+        card.className = "bar-card";
+        card.id = `bar-card-${i}`;
+        card.innerHTML = `
+          <div class="bar-fill" id="bar-fill-${i}" style="background:${style.color};"></div>
+          <div class="bar-top">
+            <div class="bar-emoji">${style.emoji}</div>
+          </div>
+          <div class="bar-bottom">
+            <div class="bar-class">${label}</div>
+            <div class="bar-percent" id="bar-percent-${i}">0.0%</div>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    async function loop() {
+      if (!isRunning) return;
+      webcam.update();
+      await predict();
+
+      const now = performance.now();
+      const fps = Math.round(1000 / Math.max(now - lastFrameTime, 1));
+      lastFrameTime = now;
+      document.getElementById("fps-counter").textContent = `${fps} FPS`;
+
+      animationId = requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+      const t0 = performance.now();
+      const predictions = await model.predict(webcam.canvas);
+      const ms = (performance.now() - t0).toFixed(0);
+      document.getElementById("latency-info").textContent = `Inferencia: ${ms} ms`;
+
+      let topIndex = 0;
+      for (let i = 0; i < maxPredictions; i++) {
+        const prob = predictions[i].probability;
+        const pct = (prob * 100).toFixed(1);
+
+        document.getElementById(`bar-fill-${i}`).style.height = `${pct}%`;
+        document.getElementById(`bar-percent-${i}`).textContent = `${pct}%`;
+
+        if (prob > predictions[topIndex].probability) {
+          topIndex = i;
+        }
+      }
+
+      // Resaltar tarjeta ganadora y barra activa
+      for (let i = 0; i < maxPredictions; i++) {
+        document.getElementById(`bar-card-${i}`).classList.toggle("is-winner", i === topIndex);
+      }
+
+      const best = predictions[topIndex];
+      const bestStyle = getClassStyle(best.className, topIndex);
+
+      document.getElementById("winner-card").style.backgroundColor = bestStyle.color;
+      document.getElementById("winner-emoji").textContent = bestStyle.emoji;
+      document.getElementById("winner-name").textContent = best.className;
+      document.getElementById("winner-conf").textContent = `Confianza: ${(best.probability * 100).toFixed(1)}%`;
+    }
+  </script>
+</body>
+</html>
